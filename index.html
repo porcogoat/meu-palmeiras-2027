@@ -906,6 +906,61 @@ if (window.claude || !baseDoLink()){
 }
 montarVotacao(); montarPremios(); rota();
 </script>
+<script>
+(function(){
+  const SB_URL = "https://mnadbzuulxsepaqtekei.supabase.co";
+  const SB_KEY = "sb_publishable_a8EOuCmKsqenO6wg4FacpQ_rIkCtsjU";
+  const headers = {
+    "apikey": SB_KEY,
+    "Authorization": "Bearer " + SB_KEY,
+    "Content-Type": "application/json"
+  };
 
+  let sid = localStorage.getItem("pg_sid");
+  if (!sid) {
+    sid = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now());
+    localStorage.setItem("pg_sid", sid);
+  }
+
+  // 1. Registra visita (uma vez por sessão aberta)
+  if (!sessionStorage.getItem("pg_visitou")) {
+    sessionStorage.setItem("pg_visitou", "1");
+    fetch(SB_URL + "/rest/v1/visitas", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ session_id: sid })
+    }).catch(() => {});
+  }
+
+  // 2. Envia os votos quando a pessoa chega na tela final da lista
+  function enviarLista() {
+    if (localStorage.getItem("pg_enviou")) return;
+    if (typeof votos === "undefined" || !votos.some(v => v > 0)) return;
+    const jogadores = (typeof J !== "undefined" ? J : []).map(j =>
+      typeof j === "string" ? j : (j.nome || j.name || j.n || j[0] || "Jogador")
+    );
+    fetch(SB_URL + "/rest/v1/respostas?on_conflict=session_id", {
+      method: "POST",
+      headers: { ...headers, "Prefer": "resolution=ignore-duplicates" },
+      body: JSON.stringify({
+        session_id: sid,
+        dados: {
+          jogadores,
+          votos: Array.from(votos),
+          premios: typeof premios !== "undefined" ? premios : null
+        }
+      })
+    }).then(r => { if (r.ok) localStorage.setItem("pg_enviou", "1"); }).catch(() => {});
+  }
+
+  const telaLista = document.getElementById("tela-lista");
+  if (telaLista) {
+    new MutationObserver(() => {
+      if (!telaLista.hidden) enviarLista();
+    }).observe(telaLista, { attributes: true, attributeFilter: ["hidden"] });
+    if (!telaLista.hidden) enviarLista();
+  }
+})();
+</script>
 </body>
 </html>
